@@ -1,0 +1,6 @@
+{
+  "name": "OSINTX",
+  "description": "Open Source Intelligence investigation platform for analyzing domains, IP addresses, URLs, email addresses, and public usernames using legitimate public data sources.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

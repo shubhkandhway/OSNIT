@@ -1,0 +1,561 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'displayName', 'role', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && data.uid == uid
+        && data.uid == request.auth.uid
+        && isValidId(data.uid)
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 254
+        && data.displayName is string
+        && data.displayName.size() >= 1
+        && data.displayName.size() <= 120
+        && data.role is string
+        && data.role == 'analyst'
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInvestigationDetails(details) {
+      return details is map
+        && details.keys().hasAll(['normalizedTarget', 'disclaimer'])
+        && details.keys().hasOnly(['normalizedTarget', 'moduleData', 'indicators', 'sources', 'timeline', 'disclaimer'])
+        && details.normalizedTarget is string
+        && details.normalizedTarget.size() >= 1
+        && details.normalizedTarget.size() <= 512
+        && details.disclaimer is string
+        && details.disclaimer.size() >= 1
+        && details.disclaimer.size() <= 1000
+        && (!('moduleData' in details) || details.moduleData is map)
+        && (!('indicators' in details) || (details.indicators is list && details.indicators.size() <= 25))
+        && (!('sources' in details) || (details.sources is list && details.sources.size() <= 15))
+        && (!('timeline' in details) || (details.timeline is list && details.timeline.size() <= 20));
+    }
+
+    function isValidInvestigation(data, investigationId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'target', 'targetType', 'dataMode',
+          'riskLevel', 'riskScore', 'confidenceScore', 'summary',
+          'indicatorLabels', 'sourceNames', 'details', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'target', 'targetType', 'dataMode',
+          'riskLevel', 'riskScore', 'confidenceScore', 'summary',
+          'indicatorLabels', 'sourceNames', 'details', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string
+        && data.id == investigationId
+        && isValidId(data.id)
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.target is string
+        && data.target.size() >= 1
+        && data.target.size() <= 512
+        && data.targetType in ['domain', 'ip', 'url', 'email', 'username']
+        && data.dataMode in ['live', 'partial', 'sample']
+        && data.riskLevel in ['informational', 'low', 'medium', 'high', 'critical']
+        && data.riskScore is number
+        && data.riskScore >= 0
+        && data.riskScore <= 100
+        && data.confidenceScore is number
+        && data.confidenceScore >= 0
+        && data.confidenceScore <= 100
+        && data.summary is string
+        && data.summary.size() >= 1
+        && data.summary.size() <= 4000
+        && data.indicatorLabels is list
+        && data.indicatorLabels.size() <= 25
+        && (data.indicatorLabels.size() == 0 || (data.indicatorLabels[0] is string && data.indicatorLabels[0].size() <= 240))
+        && data.sourceNames is list
+        && data.sourceNames.size() <= 15
+        && (data.sourceNames.size() == 0 || (data.sourceNames[0] is string && data.sourceNames[0].size() <= 100))
+        && isValidInvestigationDetails(data.details)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidInvestigationNote(data, investigationId, noteId) {
+      return data.keys().hasAll(['id', 'investigationId', 'ownerId', 'content', 'classification', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'investigationId', 'ownerId', 'content', 'classification', 'createdAt', 'updatedAt'])
+        && data.id is string
+        && data.id == noteId
+        && isValidId(data.id)
+        && data.investigationId is string
+        && data.investigationId == investigationId
+        && isValidId(data.investigationId)
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.content is string
+        && data.content.size() >= 1
+        && data.content.size() <= 2000
+        && data.classification in ['observation', 'verification', 'escalation', 'false_positive']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCorrelationDetails(details) {
+      return details is map
+        && details.keys().hasAll([
+          'seeds', 'nodes', 'edges', 'indicators', 'sources', 'conflicts',
+          'missingInformation', 'limitations', 'metrics', 'conclusion', 'aiAnalysis', 'disclaimer'
+        ])
+        && details.keys().hasOnly([
+          'seeds', 'nodes', 'edges', 'indicators', 'sources', 'conflicts',
+          'missingInformation', 'limitations', 'metrics', 'conclusion', 'aiAnalysis', 'disclaimer'
+        ])
+        && details.seeds is list && details.seeds.size() <= 15
+        && details.nodes is list && details.nodes.size() <= 150
+        && details.edges is list && details.edges.size() <= 250
+        && details.indicators is list && details.indicators.size() <= 40
+        && details.sources is list && details.sources.size() <= 40
+        && details.conflicts is list && details.conflicts.size() <= 25
+        && details.missingInformation is list && details.missingInformation.size() <= 40
+        && details.limitations is list && details.limitations.size() <= 10
+        && details.metrics is map
+        && details.aiAnalysis is map
+        && details.conclusion is string && details.conclusion.size() <= 2000
+        && details.disclaimer is string && details.disclaimer.size() >= 1 && details.disclaimer.size() <= 1000;
+    }
+
+    function isValidCorrelationCase(data, correlationId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'objective', 'seedTargets', 'totalNodes', 'totalEdges',
+          'correlationConfidenceScore', 'networkRiskScore', 'networkRiskLevel',
+          'executiveSummary', 'details', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'objective', 'seedTargets', 'totalNodes', 'totalEdges',
+          'correlationConfidenceScore', 'networkRiskScore', 'networkRiskLevel',
+          'executiveSummary', 'details', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string
+        && data.id == correlationId
+        && isValidId(data.id)
+        && data.ownerId is string
+        && data.ownerId == request.auth.uid
+        && isValidId(data.ownerId)
+        && data.objective is string
+        && data.objective.size() >= 1
+        && data.objective.size() <= 400
+        && data.seedTargets is list
+        && data.seedTargets.size() <= 15
+        && (data.seedTargets.size() == 0 || (data.seedTargets[0] is string && data.seedTargets[0].size() <= 256))
+        && data.totalNodes is number && data.totalNodes >= 0 && data.totalNodes <= 500
+        && data.totalEdges is number && data.totalEdges >= 0 && data.totalEdges <= 1000
+        && data.correlationConfidenceScore is number && data.correlationConfidenceScore >= 0 && data.correlationConfidenceScore <= 100
+        && data.networkRiskScore is number && data.networkRiskScore >= 0 && data.networkRiskScore <= 100
+        && data.networkRiskLevel in ['informational', 'low', 'medium', 'high', 'critical']
+        && data.executiveSummary is string && data.executiveSummary.size() <= 4000
+        && isValidCorrelationDetails(data.details)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // PII-isolated User Profiles: strictly owner-only read and write, no listing
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().role == existing().role
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // OSINT Investigations: strictly scoped to ownerId
+    match /investigations/{investigationId} {
+      allow get: if isSignedIn()
+        && isValidId(investigationId)
+        && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn()
+        && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(investigationId)
+        && isValidInvestigation(incoming(), investigationId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(investigationId)
+        && isValidInvestigation(incoming(), investigationId)
+        && existing().ownerId == request.auth.uid
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().target == existing().target
+        && incoming().targetType == existing().targetType
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['summary', 'riskLevel', 'riskScore', 'updatedAt']);
+      allow delete: if isVerifiedUser()
+        && isValidId(investigationId)
+        && existing().ownerId == request.auth.uid;
+
+      // Analyst Notes subcollection: Master Gate checking parent investigation ownership
+      match /notes/{noteId} {
+        allow get: if isSignedIn()
+          && isValidId(investigationId)
+          && isValidId(noteId)
+          && existing().ownerId == request.auth.uid
+          && exists(/databases/$(database)/documents/investigations/$(investigationId))
+          && get(/databases/$(database)/documents/investigations/$(investigationId)).data.ownerId == request.auth.uid;
+        allow list: if isSignedIn()
+          && existing().ownerId == request.auth.uid
+          && exists(/databases/$(database)/documents/investigations/$(investigationId))
+          && get(/databases/$(database)/documents/investigations/$(investigationId)).data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(investigationId)
+          && isValidId(noteId)
+          && isValidInvestigationNote(incoming(), investigationId, noteId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/investigations/$(investigationId))
+          && get(/databases/$(database)/documents/investigations/$(investigationId)).data.ownerId == request.auth.uid;
+        allow update: if isVerifiedUser()
+          && isValidId(investigationId)
+          && isValidId(noteId)
+          && isValidInvestigationNote(incoming(), investigationId, noteId)
+          && existing().ownerId == request.auth.uid
+          && incoming().id == existing().id
+          && incoming().investigationId == existing().investigationId
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['content', 'classification', 'updatedAt'])
+          && exists(/databases/$(database)/documents/investigations/$(investigationId))
+          && get(/databases/$(database)/documents/investigations/$(investigationId)).data.ownerId == request.auth.uid;
+        allow delete: if isVerifiedUser()
+          && isValidId(investigationId)
+          && isValidId(noteId)
+          && existing().ownerId == request.auth.uid
+          && exists(/databases/$(database)/documents/investigations/$(investigationId))
+          && get(/databases/$(database)/documents/investigations/$(investigationId)).data.ownerId == request.auth.uid;
+      }
+    }
+
+    // Saved OSINT Correlation Cases: strictly scoped to ownerId
+    match /correlations/{correlationId} {
+      allow get: if isSignedIn()
+        && isValidId(correlationId)
+        && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn()
+        && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(correlationId)
+        && isValidCorrelationCase(incoming(), correlationId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(correlationId)
+        && isValidCorrelationCase(incoming(), correlationId)
+        && existing().ownerId == request.auth.uid
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['objective', 'executiveSummary', 'updatedAt']);
+      allow delete: if isVerifiedUser()
+        && isValidId(correlationId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    function isValidInvestigationCase(data, caseId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'title', 'objective', 'status', 'priority',
+          'tags', 'targetSummaries', 'investigationIds', 'correlationIds',
+          'evidenceCount', 'riskScore', 'confidenceScore', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'title', 'objective', 'status', 'priority',
+          'tags', 'targetSummaries', 'investigationIds', 'correlationIds',
+          'evidenceCount', 'riskScore', 'confidenceScore', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == caseId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.objective is string && data.objective.size() >= 1 && data.objective.size() <= 1000
+        && data.status in ['open', 'in_review', 'closed', 'archived']
+        && data.priority in ['low', 'medium', 'high', 'critical']
+        && data.tags is list && data.tags.size() <= 15
+        && data.targetSummaries is list && data.targetSummaries.size() <= 30
+        && data.investigationIds is list && data.investigationIds.size() <= 30
+        && data.correlationIds is list && data.correlationIds.size() <= 15
+        && data.evidenceCount is number && data.evidenceCount >= 0 && data.evidenceCount <= 2000
+        && data.riskScore is number && data.riskScore >= 0 && data.riskScore <= 100
+        && data.confidenceScore is number && data.confidenceScore >= 0 && data.confidenceScore <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCaseAuditLog(data, caseId, logId) {
+      return data.keys().hasAll(['id', 'caseId', 'ownerId', 'action', 'detail', 'actorEmail', 'createdAt'])
+        && data.keys().hasOnly(['id', 'caseId', 'ownerId', 'action', 'detail', 'actorEmail', 'createdAt'])
+        && data.id is string && data.id == logId && isValidId(data.id)
+        && data.caseId is string && data.caseId == caseId && isValidId(data.caseId)
+        && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 80
+        && data.detail is string && data.detail.size() >= 1 && data.detail.size() <= 1000
+        && data.actorEmail is string && data.actorEmail.size() >= 1 && data.actorEmail.size() <= 254
+        && data.createdAt is timestamp;
+    }
+
+    function isValidEvidenceDecision(data, decisionId) {
+      return data.keys().hasAll(['id', 'ownerId', 'evidenceId', 'verificationStatus', 'analystNote', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'evidenceId', 'verificationStatus', 'analystNote', 'updatedAt'])
+        && data.id is string && data.id == decisionId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && data.evidenceId is string && data.evidenceId.size() >= 1 && data.evidenceId.size() <= 128
+        && data.verificationStatus in ['verified', 'corroborated', 'unverified', 'rejected_false_positive']
+        && data.analystNote is string && data.analystNote.size() <= 1000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidResolutionDecision(data, decisionId) {
+      return data.keys().hasAll(['id', 'ownerId', 'candidateId', 'status', 'analystNote', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'ownerId', 'candidateId', 'status', 'analystNote', 'updatedAt'])
+        && data.id is string && data.id == decisionId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && data.candidateId is string && data.candidateId.size() >= 1 && data.candidateId.size() <= 128
+        && data.status in ['confirmed', 'strong_candidate', 'possible', 'insufficient', 'rejected']
+        && data.analystNote is string && data.analystNote.size() <= 1000
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMonitorWatch(data, watchId) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'caseId', 'target', 'targetType', 'intervalMinutes',
+          'status', 'lastCheckedAt', 'lastContentHash', 'lastSummary',
+          'lastSnapshotJson', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'ownerId', 'caseId', 'target', 'targetType', 'intervalMinutes',
+          'status', 'lastCheckedAt', 'lastContentHash', 'lastSummary',
+          'lastSnapshotJson', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && data.id == watchId && isValidId(data.id)
+        && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && (data.caseId == null || (data.caseId is string && isValidId(data.caseId)))
+        && data.target is string && data.target.size() >= 1 && data.target.size() <= 512
+        && data.targetType in ['domain', 'ip', 'url', 'email', 'username']
+        && data.intervalMinutes is number && data.intervalMinutes >= 5 && data.intervalMinutes <= 10080
+        && data.status in ['active', 'paused']
+        && (data.lastCheckedAt == null || (data.lastCheckedAt is string && data.lastCheckedAt.size() <= 64))
+        && (data.lastContentHash == null || (data.lastContentHash is string && data.lastContentHash.size() <= 128))
+        && (data.lastSummary == null || (data.lastSummary is string && data.lastSummary.size() <= 1000))
+        && (data.lastSnapshotJson == null || (data.lastSnapshotJson is string && data.lastSnapshotJson.size() <= 16000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMonitorAlert(data, watchId, alertId) {
+      return data.keys().hasAll([
+          'id', 'watchId', 'ownerId', 'target', 'targetType', 'severity',
+          'title', 'diffSummary', 'previousHash', 'currentHash', 'changes',
+          'acknowledged', 'detectedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'watchId', 'ownerId', 'target', 'targetType', 'severity',
+          'title', 'diffSummary', 'previousHash', 'currentHash', 'changes',
+          'acknowledged', 'detectedAt'
+        ])
+        && data.id is string && data.id == alertId && isValidId(data.id)
+        && data.watchId is string && data.watchId == watchId && isValidId(data.watchId)
+        && data.ownerId is string && data.ownerId == request.auth.uid && isValidId(data.ownerId)
+        && data.target is string && data.target.size() >= 1 && data.target.size() <= 512
+        && data.targetType in ['domain', 'ip', 'url', 'email', 'username']
+        && data.severity in ['info', 'warning', 'critical']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.diffSummary is string && data.diffSummary.size() >= 1 && data.diffSummary.size() <= 1000
+        && (data.previousHash == null || (data.previousHash is string && data.previousHash.size() <= 128))
+        && data.currentHash is string && data.currentHash.size() >= 1 && data.currentHash.size() <= 128
+        && data.changes is list && data.changes.size() <= 30
+        && data.acknowledged is bool
+        && data.detectedAt is timestamp;
+    }
+
+    // Unified Investigation Cases: strictly scoped to ownerId
+    match /cases/{caseId} {
+      allow get: if isSignedIn() && isValidId(caseId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(caseId)
+        && isValidInvestigationCase(incoming(), caseId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(caseId)
+        && isValidInvestigationCase(incoming(), caseId)
+        && existing().ownerId == request.auth.uid
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'objective', 'status', 'priority', 'tags',
+          'targetSummaries', 'investigationIds', 'correlationIds',
+          'evidenceCount', 'riskScore', 'confidenceScore', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(caseId) && existing().ownerId == request.auth.uid;
+
+      // Append-only Case Audit Logs guarded by parent Case ownership
+      match /audit/{logId} {
+        allow get: if isSignedIn()
+          && isValidId(caseId) && isValidId(logId)
+          && existing().ownerId == request.auth.uid
+          && exists(/databases/$(database)/documents/cases/$(caseId))
+          && get(/databases/$(database)/documents/cases/$(caseId)).data.ownerId == request.auth.uid;
+        allow list: if isSignedIn()
+          && existing().ownerId == request.auth.uid
+          && exists(/databases/$(database)/documents/cases/$(caseId))
+          && get(/databases/$(database)/documents/cases/$(caseId)).data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(caseId) && isValidId(logId)
+          && isValidCaseAuditLog(incoming(), caseId, logId)
+          && incoming().createdAt == request.time
+          && exists(/databases/$(database)/documents/cases/$(caseId))
+          && get(/databases/$(database)/documents/cases/$(caseId)).data.ownerId == request.auth.uid;
+        allow update, delete: if false;
+      }
+    }
+
+    // Analyst Evidence Decisions (per-owner verification & false-positive rejection)
+    match /evidenceDecisions/{decisionId} {
+      allow get: if isSignedIn() && isValidId(decisionId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(decisionId)
+        && isValidEvidenceDecision(incoming(), decisionId)
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(decisionId)
+        && isValidEvidenceDecision(incoming(), decisionId)
+        && existing().ownerId == request.auth.uid
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().evidenceId == existing().evidenceId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['verificationStatus', 'analystNote', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(decisionId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Analyst Entity Resolution Decisions
+    match /resolutionDecisions/{decisionId} {
+      allow get: if isSignedIn() && isValidId(decisionId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(decisionId)
+        && isValidResolutionDecision(incoming(), decisionId)
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(decisionId)
+        && isValidResolutionDecision(incoming(), decisionId)
+        && existing().ownerId == request.auth.uid
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().candidateId == existing().candidateId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'analystNote', 'updatedAt']);
+      allow delete: if isVerifiedUser() && isValidId(decisionId) && existing().ownerId == request.auth.uid;
+    }
+
+    // Continuous Monitoring Watches & Diff Alerts
+    match /monitors/{watchId} {
+      allow get: if isSignedIn() && isValidId(watchId) && existing().ownerId == request.auth.uid;
+      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow create: if isVerifiedUser()
+        && isValidId(watchId)
+        && isValidMonitorWatch(incoming(), watchId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser()
+        && isValidId(watchId)
+        && isValidMonitorWatch(incoming(), watchId)
+        && existing().ownerId == request.auth.uid
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().target == existing().target
+        && incoming().targetType == existing().targetType
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'caseId', 'intervalMinutes', 'status', 'lastCheckedAt',
+          'lastContentHash', 'lastSummary', 'lastSnapshotJson', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedUser() && isValidId(watchId) && existing().ownerId == request.auth.uid;
+
+      match /alerts/{alertId} {
+        allow get: if isSignedIn()
+          && isValidId(watchId) && isValidId(alertId)
+          && existing().ownerId == request.auth.uid
+          && exists(/databases/$(database)/documents/monitors/$(watchId))
+          && get(/databases/$(database)/documents/monitors/$(watchId)).data.ownerId == request.auth.uid;
+        allow list: if isSignedIn()
+          && existing().ownerId == request.auth.uid
+          && exists(/databases/$(database)/documents/monitors/$(watchId))
+          && get(/databases/$(database)/documents/monitors/$(watchId)).data.ownerId == request.auth.uid;
+        allow create: if isVerifiedUser()
+          && isValidId(watchId) && isValidId(alertId)
+          && isValidMonitorAlert(incoming(), watchId, alertId)
+          && incoming().detectedAt == request.time
+          && exists(/databases/$(database)/documents/monitors/$(watchId))
+          && get(/databases/$(database)/documents/monitors/$(watchId)).data.ownerId == request.auth.uid;
+        allow update: if isVerifiedUser()
+          && isValidId(watchId) && isValidId(alertId)
+          && isValidMonitorAlert(incoming(), watchId, alertId)
+          && existing().ownerId == request.auth.uid
+          && incoming().id == existing().id
+          && incoming().watchId == existing().watchId
+          && incoming().ownerId == existing().ownerId
+          && incoming().detectedAt == existing().detectedAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['acknowledged'])
+          && exists(/databases/$(database)/documents/monitors/$(watchId))
+          && get(/databases/$(database)/documents/monitors/$(watchId)).data.ownerId == request.auth.uid;
+        allow delete: if isVerifiedUser()
+          && isValidId(watchId) && isValidId(alertId)
+          && existing().ownerId == request.auth.uid
+          && exists(/databases/$(database)/documents/monitors/$(watchId))
+          && get(/databases/$(database)/documents/monitors/$(watchId)).data.ownerId == request.auth.uid;
+      }
+    }
+  }
+}

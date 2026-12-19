@@ -1,0 +1,456 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated OSINTX analyst profile stored privately under the user's UID.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID matching the document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified account email address.",
+          "minLength": 3,
+          "maxLength": 254
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Analyst display name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "role": {
+          "type": "string",
+          "enum": ["analyst"],
+          "description": "Immutable client role assigned on registration."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the profile was last updated."
+        }
+      },
+      "required": ["uid", "email", "displayName", "role", "createdAt", "updatedAt"]
+    },
+    "Investigation": {
+      "title": "Investigation",
+      "description": "Normalized OSINT investigation record including target metadata, risk assessment, source attributions, and structured findings.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Investigation document identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the analyst who ran and owns this investigation.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "target": {
+          "type": "string",
+          "description": "Normalized investigation target (domain, IP, URL, email, or username).",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "targetType": {
+          "type": "string",
+          "enum": ["domain", "ip", "url", "email", "username"],
+          "description": "OSINT investigation module type."
+        },
+        "dataMode": {
+          "type": "string",
+          "enum": ["live", "partial", "sample"],
+          "description": "Explicit indicator distinguishing live public OSINT responses, partial availability, and demonstration samples."
+        },
+        "riskLevel": {
+          "type": "string",
+          "enum": ["informational", "low", "medium", "high", "critical"],
+          "description": "Correlated risk classification derived from observed indicators."
+        },
+        "riskScore": {
+          "type": "number",
+          "description": "Computed numeric risk score (0-100)."
+        },
+        "confidenceScore": {
+          "type": "number",
+          "description": "Overall intelligence confidence score (0-100) based on live source coverage."
+        },
+        "summary": {
+          "type": "string",
+          "description": "Human-readable intelligence correlation summary.",
+          "minLength": 1,
+          "maxLength": 4000
+        },
+        "indicatorLabels": {
+          "type": "array",
+          "description": "Bounded list of suspicious or informational indicator summaries (max 25)."
+        },
+        "sourceNames": {
+          "type": "array",
+          "description": "Bounded list of public OSINT sources consulted (max 15)."
+        },
+        "details": {
+          "type": "object",
+          "description": "Structured native map containing normalized module findings, indicator objects, source references, and disclaimer."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "target",
+        "targetType",
+        "dataMode",
+        "riskLevel",
+        "riskScore",
+        "confidenceScore",
+        "summary",
+        "indicatorLabels",
+        "sourceNames",
+        "details",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "InvestigationNote": {
+      "title": "InvestigationNote",
+      "description": "Analyst case note attached to an owned investigation.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Note document identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "investigationId": {
+          "type": "string",
+          "description": "Parent investigation document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the analyst authoring the note.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "content": {
+          "type": "string",
+          "description": "Analyst note body.",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "classification": {
+          "type": "string",
+          "enum": ["observation", "verification", "escalation", "false_positive"],
+          "description": "Structured note category."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "investigationId",
+        "ownerId",
+        "content",
+        "classification",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CorrelationCase": {
+      "title": "CorrelationCase",
+      "description": "Multi-entity OSINT correlation graph workspace with evidence edges, confidence metrics, risk posture, and Gemini AI synthesis.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Correlation workspace identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "description": "UID of the analyst who created and owns this correlation workspace.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "objective": {
+          "type": "string",
+          "description": "Analytical investigation objective.",
+          "minLength": 1,
+          "maxLength": 400
+        },
+        "seedTargets": {
+          "type": "array",
+          "description": "Bounded list of seed targets included in this correlation (max 15)."
+        },
+        "totalNodes": {
+          "type": "number",
+          "description": "Count of deduplicated entity nodes."
+        },
+        "totalEdges": {
+          "type": "number",
+          "description": "Count of evidence-backed relationships."
+        },
+        "correlationConfidenceScore": {
+          "type": "number",
+          "description": "Relationship confidence score (0-100), separate from security risk."
+        },
+        "networkRiskScore": {
+          "type": "number",
+          "description": "Observed technical security risk score (0-100)."
+        },
+        "networkRiskLevel": {
+          "type": "string",
+          "enum": ["informational", "low", "medium", "high", "critical"],
+          "description": "Security risk level classification."
+        },
+        "executiveSummary": {
+          "type": "string",
+          "description": "Executive summary of correlated evidence.",
+          "minLength": 0,
+          "maxLength": 4000
+        },
+        "details": {
+          "type": "object",
+          "description": "Bounded correlation graph nodes, edges, metrics, conflicts, sources, and AI synthesis."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server update timestamp."
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "objective",
+        "seedTargets",
+        "totalNodes",
+        "totalEdges",
+        "correlationConfidenceScore",
+        "networkRiskScore",
+        "networkRiskLevel",
+        "executiveSummary",
+        "details",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "InvestigationCase": {
+      "title": "InvestigationCase",
+      "description": "Structured OSINT investigation case grouping targets, correlation graphs, evidence decisions, and analyst priority.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "objective": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["open", "in_review", "closed", "archived"] },
+        "priority": { "type": "string", "enum": ["low", "medium", "high", "critical"] },
+        "tags": { "type": "array" },
+        "targetSummaries": { "type": "array" },
+        "investigationIds": { "type": "array" },
+        "correlationIds": { "type": "array" },
+        "evidenceCount": { "type": "number" },
+        "riskScore": { "type": "number" },
+        "confidenceScore": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "ownerId", "title", "objective", "status", "priority",
+        "tags", "targetSummaries", "investigationIds", "correlationIds",
+        "evidenceCount", "riskScore", "confidenceScore", "createdAt", "updatedAt"
+      ]
+    },
+    "CaseAuditLog": {
+      "title": "CaseAuditLog",
+      "description": "Immutable analyst action audit entry scoped under an owned InvestigationCase.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "caseId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "detail": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "actorEmail": { "type": "string", "minLength": 1, "maxLength": 254 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "caseId", "ownerId", "action", "detail", "actorEmail", "createdAt"]
+    },
+    "EvidenceDecision": {
+      "title": "EvidenceDecision",
+      "description": "Analyst verification override (verified or false-positive rejection + rationale note) keyed by evidence ID.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "evidenceId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "verificationStatus": { "type": "string", "enum": ["verified", "corroborated", "unverified", "rejected_false_positive"] },
+        "analystNote": { "type": "string", "minLength": 0, "maxLength": 1000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "evidenceId", "verificationStatus", "analystNote", "updatedAt"]
+    },
+    "ResolutionDecision": {
+      "title": "ResolutionDecision",
+      "description": "Analyst entity resolution confirmation or rejection decision.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "candidateId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "status": { "type": "string", "enum": ["confirmed", "strong_candidate", "possible", "insufficient", "rejected"] },
+        "analystNote": { "type": "string", "minLength": 0, "maxLength": 1000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "ownerId", "candidateId", "status", "analystNote", "updatedAt"]
+    },
+    "MonitorWatch": {
+      "title": "MonitorWatch",
+      "description": "Scheduled or manual diff monitoring watch target scoped to ownerId.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "caseId": { "type": ["string", "null"] },
+        "target": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "targetType": { "type": "string", "enum": ["domain", "ip", "url", "email", "username"] },
+        "intervalMinutes": { "type": "number" },
+        "status": { "type": "string", "enum": ["active", "paused"] },
+        "lastCheckedAt": { "type": ["string", "null"] },
+        "lastContentHash": { "type": ["string", "null"] },
+        "lastSummary": { "type": ["string", "null"] },
+        "lastSnapshotJson": { "type": ["string", "null"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "ownerId", "caseId", "target", "targetType", "intervalMinutes",
+        "status", "lastCheckedAt", "lastContentHash", "lastSummary",
+        "lastSnapshotJson", "createdAt", "updatedAt"
+      ]
+    },
+    "MonitorAlert": {
+      "title": "MonitorAlert",
+      "description": "Change alert emitted when a MonitorWatch detects a state or hash diff.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "watchId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "target": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "targetType": { "type": "string", "enum": ["domain", "ip", "url", "email", "username"] },
+        "severity": { "type": "string", "enum": ["info", "warning", "critical"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "diffSummary": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "previousHash": { "type": ["string", "null"] },
+        "currentHash": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "changes": { "type": "array" },
+        "acknowledged": { "type": "boolean" },
+        "detectedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "watchId", "ownerId", "target", "targetType", "severity",
+        "title", "diffSummary", "previousHash", "currentHash", "changes",
+        "acknowledged", "detectedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private analyst user profiles; strictly readable and writable only by the authenticated owner."
+    },
+    "/investigations/{investigationId}": {
+      "schema": {
+        "$ref": "#/entities/Investigation"
+      },
+      "description": "OSINT investigation records scoped strictly to their creator via ownerId."
+    },
+    "/investigations/{investigationId}/notes/{noteId}": {
+      "schema": {
+        "$ref": "#/entities/InvestigationNote"
+      },
+      "description": "Analyst case notes linked to a parent investigation via Master Gate ownership verification."
+    },
+    "/correlations/{correlationId}": {
+      "schema": {
+        "$ref": "#/entities/CorrelationCase"
+      },
+      "description": "Saved OSINT correlation graph cases scoped strictly to their creator via ownerId."
+    },
+    "/cases/{caseId}": {
+      "schema": { "$ref": "#/entities/InvestigationCase" },
+      "description": "Unified investigation cases scoped strictly to ownerId."
+    },
+    "/cases/{caseId}/audit/{logId}": {
+      "schema": { "$ref": "#/entities/CaseAuditLog" },
+      "description": "Immutable case audit logs checked against parent case ownership."
+    },
+    "/evidenceDecisions/{decisionId}": {
+      "schema": { "$ref": "#/entities/EvidenceDecision" },
+      "description": "Analyst evidence status overrides scoped strictly to ownerId."
+    },
+    "/resolutionDecisions/{decisionId}": {
+      "schema": { "$ref": "#/entities/ResolutionDecision" },
+      "description": "Analyst entity resolution decisions scoped strictly to ownerId."
+    },
+    "/monitors/{watchId}": {
+      "schema": { "$ref": "#/entities/MonitorWatch" },
+      "description": "Target monitoring watches scoped strictly to ownerId."
+    },
+    "/monitors/{watchId}/alerts/{alertId}": {
+      "schema": { "$ref": "#/entities/MonitorAlert" },
+      "description": "Diff alerts scoped to parent MonitorWatch ownership."
+    }
+  }
+}
