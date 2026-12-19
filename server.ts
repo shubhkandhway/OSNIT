@@ -900,9 +900,21 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.join(__dirname, 'dist');
-    app.use(express.static(distDir));
-    app.get('*', (_req, res) => {
-      res.sendFile(path.join(distDir, 'index.html'));
+    const distIndexPath = path.join(distDir, 'index.html');
+    const serverIndexHtml = fs
+      .readFileSync(distIndexPath, 'utf8')
+      .replace(/(src|href)="\.\/assets\//g, '$1="/assets/');
+
+    app.use('/api', (_req, res) => {
+      res.status(404).json({ error: 'API endpoint not found.' });
+    });
+    app.use(express.static(distDir, { index: false }));
+    app.get('*', (req, res) => {
+      if (/\.(js|mjs|css|map|png|jpe?g|gif|svg|ico|webp|woff2?|ttf|json)$/i.test(req.path)) {
+        res.status(404).end();
+        return;
+      }
+      res.type('html').send(serverIndexHtml);
     });
   }
 

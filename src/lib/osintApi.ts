@@ -119,12 +119,32 @@ export function savedCorrelationToGraphResult(
   };
 }
 
+async function readJsonResponse<T>(res: Response, fallbackMessage: string): Promise<T> {
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    if (!res.ok) {
+      throw new Error(
+        res.status === 404
+          ? 'OSINTX backend API is unavailable on this host. Deploy with the Node.js server for live OSINT lookups.'
+          : `${fallbackMessage} (HTTP ${res.status}).`
+      );
+    }
+    throw new Error(`${fallbackMessage} (unexpected non-JSON response).`);
+  }
+  const payload = await res.json();
+  if (!res.ok) {
+    throw new Error(
+      typeof payload?.error === 'string'
+        ? payload.error
+        : `${fallbackMessage} (HTTP ${res.status}).`
+    );
+  }
+  return payload as T;
+}
+
 export async function fetchCapabilities(): Promise<BackendCapabilities> {
   const res = await fetch('/api/capabilities');
-  if (!res.ok) {
-    throw new Error('Failed to fetch OSINTX backend capabilities.');
-  }
-  return res.json() as Promise<BackendCapabilities>;
+  return readJsonResponse<BackendCapabilities>(res, 'Failed to fetch OSINTX backend capabilities.');
 }
 
 export async function fetchSourceRegistry(): Promise<{
@@ -132,11 +152,10 @@ export async function fetchSourceRegistry(): Promise<{
   adapters: SourceAdapterStatus[];
 }> {
   const res = await fetch('/api/sources');
-  const payload = await res.json();
-  if (!res.ok) {
-    throw new Error(typeof payload?.error === 'string' ? payload.error : 'Failed to load source registry.');
-  }
-  return payload as { generatedAt: string; adapters: SourceAdapterStatus[] };
+  return readJsonResponse<{ generatedAt: string; adapters: SourceAdapterStatus[] }>(
+    res,
+    'Failed to load source registry.'
+  );
 }
 
 export async function runLiveInvestigation(
@@ -156,11 +175,7 @@ export async function runLiveInvestigation(
     body: JSON.stringify(bodyPayload),
   });
 
-  const payload = await res.json();
-  if (!res.ok) {
-    throw new Error(typeof payload?.error === 'string' ? payload.error : `Investigation failed (HTTP ${res.status}).`);
-  }
-  return payload as InvestigationResult;
+  return readJsonResponse<InvestigationResult>(res, 'Investigation failed.');
 }
 
 export function streamUsernameInvestigation(
@@ -231,11 +246,7 @@ export function streamUsernameInvestigation(
 
 export async function fetchSampleInvestigation(type: TargetType): Promise<InvestigationResult> {
   const res = await fetch(`/api/investigate/sample/${type}`);
-  const payload = await res.json();
-  if (!res.ok) {
-    throw new Error(typeof payload?.error === 'string' ? payload.error : 'Failed to load sample report.');
-  }
-  return payload as InvestigationResult;
+  return readJsonResponse<InvestigationResult>(res, 'Failed to load sample report.');
 }
 
 export async function runCorrelationAnalysis(params: {
@@ -249,11 +260,7 @@ export async function runCorrelationAnalysis(params: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(params),
   });
-  const payload = await res.json();
-  if (!res.ok) {
-    throw new Error(typeof payload?.error === 'string' ? payload.error : `Correlation failed (HTTP ${res.status}).`);
-  }
-  return payload as CorrelationGraphResult;
+  return readJsonResponse<CorrelationGraphResult>(res, 'Correlation failed.');
 }
 
 export async function expandCorrelationNode(params: {
@@ -268,11 +275,7 @@ export async function expandCorrelationNode(params: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(params),
   });
-  const payload = await res.json();
-  if (!res.ok) {
-    throw new Error(typeof payload?.error === 'string' ? payload.error : `Branch expansion failed (HTTP ${res.status}).`);
-  }
-  return payload as CorrelationGraphResult;
+  return readJsonResponse<CorrelationGraphResult>(res, 'Branch expansion failed.');
 }
 
 export async function refreshCorrelationAiAnalysis(params: {
@@ -284,11 +287,7 @@ export async function refreshCorrelationAiAnalysis(params: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(params),
   });
-  const payload = await res.json();
-  if (!res.ok) {
-    throw new Error(typeof payload?.error === 'string' ? payload.error : `AI analysis failed (HTTP ${res.status}).`);
-  }
-  return payload as CorrelationGraphResult;
+  return readJsonResponse<CorrelationGraphResult>(res, 'AI analysis failed.');
 }
 
 export async function fetchCorrelationPdfBlob(
@@ -326,11 +325,7 @@ export async function synthesizeWorkspace(params: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(params),
   });
-  const payload = await res.json();
-  if (!res.ok) {
-    throw new Error(typeof payload?.error === 'string' ? payload.error : `Workspace synthesis failed (HTTP ${res.status}).`);
-  }
-  return payload as WorkspaceSynthesisPayload;
+  return readJsonResponse<WorkspaceSynthesisPayload>(res, 'Workspace synthesis failed.');
 }
 
 export async function fetchHistoricalIntelligence(params: {
@@ -342,11 +337,7 @@ export async function fetchHistoricalIntelligence(params: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(params),
   });
-  const payload = await res.json();
-  if (!res.ok) {
-    throw new Error(typeof payload?.error === 'string' ? payload.error : `Historical lookup failed (HTTP ${res.status}).`);
-  }
-  return payload as HistoricalLookupResult;
+  return readJsonResponse<HistoricalLookupResult>(res, 'Historical lookup failed.');
 }
 
 export async function geocodeLocationQuery(query: string): Promise<GeocodedLocationResult> {
@@ -355,6 +346,15 @@ export async function geocodeLocationQuery(query: string): Promise<GeocodedLocat
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ query }),
   });
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    if (res.status === 429) window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+    throw new Error(
+      res.status === 404
+        ? 'OSINTX backend geocoding endpoint is unavailable on this host.'
+        : `Unable to geocode location (HTTP ${res.status}).`
+    );
+  }
   const payload = await res.json();
   if (res.status === 429 || payload?.error?.status === 'RESOURCE_EXHAUSTED') {
     window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
@@ -378,6 +378,15 @@ export async function reverseGeocodeCoords(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ latitude, longitude }),
   });
+  const contentType = res.headers.get('content-type') || '';
+  if (!contentType.includes('application/json')) {
+    if (res.status === 429) window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
+    throw new Error(
+      res.status === 404
+        ? 'OSINTX backend reverse-geocoding endpoint is unavailable on this host.'
+        : `Unable to reverse geocode coordinates (HTTP ${res.status}).`
+    );
+  }
   const payload = await res.json();
   if (res.status === 429 || payload?.error?.status === 'RESOURCE_EXHAUSTED') {
     window.dispatchEvent(new CustomEvent('gmp-quota-exceeded'));
@@ -404,11 +413,7 @@ export async function queryAiAssistant(params: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(params),
   });
-  const payload = await res.json();
-  if (!res.ok) {
-    throw new Error(typeof payload?.error === 'string' ? payload.error : `AI assistant request failed (HTTP ${res.status}).`);
-  }
-  return payload as AiAssistantResponse;
+  return readJsonResponse<AiAssistantResponse>(res, 'AI assistant request failed.');
 }
 
 export async function runProtectedMonitorCheck(params: {
@@ -430,11 +435,7 @@ export async function runProtectedMonitorCheck(params: {
     },
     body: JSON.stringify(params),
   });
-  const payload = await res.json();
-  if (!res.ok) {
-    throw new Error(typeof payload?.error === 'string' ? payload.error : `Monitor check failed (HTTP ${res.status}).`);
-  }
-  return payload as MonitorCheckResponse;
+  return readJsonResponse<MonitorCheckResponse>(res, 'Monitor check failed.');
 }
 
 export async function fetchCasePdfBlob(params: {
